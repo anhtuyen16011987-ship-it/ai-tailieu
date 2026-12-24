@@ -22,7 +22,8 @@ td button{padding:6px 10px;font-weight:700}td input{width:80px;padding:6px}tr.ru
 <div class="row"><label class="btn main">Chụp / chọn ảnh<input id="file" type="file" accept="image/*" multiple hidden></label><button id="add">Nhập tay</button><button id="saveBtn" class="main">Lưu</button></div>
 <div id="msg" role="status"></div>
 <div class="row"><select id="day"></select><select id="shift"><option value="">Cả ngày</option><option value="A">Ca A 8–20h</option><option value="B">Ca B 20–8h hôm sau</option></select><input id="q" placeholder="Tìm model, roll"></div>
-<div class="row"><button id="nowBtn">Chỉ roll chạy ngay</button><button class="main" id="all">Gửi Zalo cả bảng (roll có ĐK)</button></div>
+<div class="row"><button id="nowBtn">Chỉ roll chạy ngay</button><button class="main" id="all">Gửi Zalo cả bảng (ảnh)</button></div>
+<img id="shot" alt="Ảnh bảng thống kê đổi ĐK" hidden style="max-width:100%;border:1px solid var(--line)">
 <div class="wrap"><table><thead><tr id="head"></tr></thead><tbody id="tb"></tbody></table></div>
 <div class="row"><button id="statBtn">Thống kê đổi ĐK</button></div>
 <div class="wrap" id="stat" hidden></div>
@@ -93,16 +94,21 @@ function render(){
   renderStat();
 }
 // Thống kê: các roll đã nhập tăng/giảm ĐK
+const STAT_HEAD=['Ngày','Công đoạn','Giờ','Model','Roll','ĐK','Remark'];
+const statRows=d=>{const order=Object.keys(TABS);return rows.filter(r=>r.dk&&!scoDk(r)&&(!d||r.date===d)).sort((a,b)=>a.date.localeCompare(b.date)||order.indexOf(a.tab)-order.indexOf(b.tab)||a.no-b.no)};
+const statCells=r=>[r.date,TABS[r.tab],r.start,r.model,r.roll,r.dk,note(r)].map(v=>String(v??''));
+const statCount=(l,k)=>l.filter(r=>dkParts(r.dk)[0]===k).length;
 function renderStat(){
   if($('stat').hidden)return;
-  const d=$('day').value, order=Object.keys(TABS);
-  const l=rows.filter(r=>r.dk&&!scoDk(r)&&(!d||r.date===d)).sort((a,b)=>a.date.localeCompare(b.date)||order.indexOf(a.tab)-order.indexOf(b.tab)||a.no-b.no);
-  const count=k=>l.filter(r=>dkParts(r.dk)[0]===k).length;
-  $('stat').innerHTML=`<p>Roll đổi ĐK: <b>${l.length}</b> (Tăng ${count('Tăng')}, Giảm ${count('Giảm')})</p>`+(l.length?`<table><tr>${['Ngày','Công đoạn','No','Giờ','Model','Roll','ĐK','Remark'].map(h=>`<th>${h}</th>`).join('')}</tr>${l.map(r=>`<tr>${[r.date,TABS[r.tab],r.no,r.start,r.model,r.roll,r.dk,note(r)].map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</table>`:'');
+  const l=statRows($('day').value);
+  $('stat').innerHTML=`<p>Roll đổi ĐK: <b>${l.length}</b> (Tăng ${statCount(l,'Tăng')}, Giảm ${statCount(l,'Giảm')})</p>`+(l.length?`<table><tr>${STAT_HEAD.map(h=>`<th>${h}</th>`).join('')}</tr>${l.map(r=>`<tr>${statCells(r).map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</table>`:'');
 }
+// Dự kiến chạy trong tin Zalo lấy theo Coat: roll ở Scouring thì tìm lần Coat sớm nhất cùng Roll No, từ ngày Sco trở đi
+const coatOf=r=>r.tab!=='sco'?r:rows.filter(x=>x.tab!=='sco'&&x.date>=r.date&&rollKey(x.roll)===rollKey(r.roll)).sort((a,b)=>a.date.localeCompare(b.date)||startAt(a)-startAt(b)||a.tab.localeCompare(b.tab))[0];
+const plan=r=>{const c=coatOf(r);return c?`${TABS[c.tab]} ${c.date.split('-').reverse().join('/')}${c.start?` ${c.start}–${c.end||''}`:''}`:'chưa có kế hoạch Coat'};
 const text=r=>[`Ngày giờ: ${new Date().toLocaleString('vi-VN',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}`,
   `Model: ${r.model}`,`Part No: ${r.part||''}`,`Roll No: ${r.roll}`,`Dài: ${r.len} m`,
-  `Dự kiến chạy: ${TABS[r.tab]} ${r.date.split('-').reverse().join('/')} ${r.start}–${r.end}`,
+  `Dự kiến chạy: ${plan(r)}`,
   `ĐK: ${dkOf(r)||'chưa có'}`,`Trạng thái: ${ST[status(r)]}`,`Remark: ${note(r)}`].join('\n');
 async function send(t){
   if(navigator.share){try{await navigator.share({text:t});return}catch(e){if(e.name==='AbortError')return}}
@@ -225,7 +231,7 @@ function parseSheet(ws){
       const roll=[shown(y,col.roll),shown(y,col.roll+1)].filter(Boolean).join('-');
       if(!roll)continue;
       const red=x=>{const c=ws[XLSX.utils.encode_cell({r:y,c:x})]?.s, h=String(c?.fgColor?.rgb||'').slice(-6);if(h.length<6||c.patternType==='none')return false;const [R,G,B]=[0,2,4].map(i=>parseInt(h.substr(i,2),16));return R>180&&G<170&&B<170&&R-G>60};
-      out.push({hot:[col.no,col.model,col.roll].some(red),tauto:col.test>=0&&!!clean(g[y][col.test]),tab:k,date,no:String(no),model:clean(g[y][col.model]),part:col.part<0?'':clean(g[y][col.part]),roll,
+      out.push({hot:[col.no,col.model,col.roll].some(red),tauto:col.test>=0&&/CẮT\s*TEST/.test(clean(g[y][col.test]).normalize('NFC').toUpperCase()),tab:k,date,no:String(no),model:clean(g[y][col.model]),part:col.part<0?'':clean(g[y][col.part]),roll,
         len:shown(y,col.len),start:hm(g[y][col.start]),end:hm(g[y][col.end]),remark:col.remark<0?'':clean(g[y][col.remark])});
     }
   });
@@ -290,11 +296,37 @@ $('tb').onchange=e=>{const r=rows.find(x=>x.id===e.target.closest('tr').dataset.
   else if(f==='now')r.now=e.target.checked;
   else r[f]=e.target.value.trim();
   save();if(f==='num')renderStat();else if(f==='now'||e.target.tagName==='SELECT')render()};
-$('all').onclick=()=>{
-  const l=visible().filter(dkOf);
-  if(!l.length){$('msg').textContent='Chưa có roll nào có ĐK trong bảng đang xem.';return}
-  send(l.map(text).join('\n\n'));
+// Gửi cả bảng: vẽ bảng thống kê của một ngày thành ảnh rồi sao chép
+function statImage(d,l){
+  const data=[STAT_HEAD,...l.map(statCells)], c=document.createElement('canvas'), g=c.getContext('2d');
+  const F='26px system-ui,sans-serif', B='bold '+F, H=46, P=12;
+  g.font=B;
+  const w=STAT_HEAD.map((_,i)=>Math.ceil(Math.max(...data.map(x=>g.measureText(x[i]).width)))+P*2);
+  const title=`Thống kê đổi ĐK ngày ${d.split('-').reverse().join('/')}`, sum=`Roll đổi ĐK: ${l.length} (Tăng ${statCount(l,'Tăng')}, Giảm ${statCount(l,'Giảm')})`;
+  const tw=w.reduce((a,b)=>a+b,0);
+  c.width=Math.max(tw,g.measureText(title).width,g.measureText(sum).width)+P*2;c.height=H*(data.length+2)+P*2;
+  g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+  g.textBaseline='middle';g.strokeStyle='#8a979f';
+  g.fillStyle='#000';g.font=B;g.fillText(title,P,P+H/2);g.font=F;g.fillText(sum,P,P+H*1.5);
+  data.forEach((row,y)=>{let x=P;const top=P+H*(y+2);
+    row.forEach((v,i)=>{
+      if(!y){g.fillStyle='#d5e8ee';g.fillRect(x,top,w[i],H)}
+      g.strokeRect(x,top,w[i],H);g.fillStyle='#000';g.font=y?F:B;g.fillText(v,x+P,top+H/2);x+=w[i];
+    });
+  });
+  return c;
+}
+$('all').onclick=async()=>{
+  const d=$('day').value||statRows('').at(-1)?.date, l=d?statRows(d):[];
+  if(!l.length){$('msg').textContent='Chưa có roll nào đổi ĐK trong ngày này.';$('shot').hidden=true;return}
+  const c=statImage(d,l), blob=new Promise(ok=>c.toBlob(ok,'image/png'));
+  $('shot').src=c.toDataURL('image/png');$('shot').hidden=false;
+  try{await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);$('msg').textContent='Đã chép ảnh. Mở Zalo rồi dán vào nhóm.';return}catch(e){}
+  const file=new File([await blob],`doi-DK-${d}.png`,{type:'image/png'});
+  if(navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file]});return}catch(e){if(e.name==='AbortError')return}}
+  $('msg').textContent='Máy không chép tự động được. Nhấn giữ vào ảnh để sao chép hoặc chia sẻ.';
 };
+$('day').addEventListener('change',()=>$('shot').hidden=true);
 $('day').onchange=$('shift').onchange=$('q').oninput=render;
 $('statBtn').onclick=()=>{$('stat').hidden=!$('stat').hidden;renderStat()};
 $('nowBtn').onclick=()=>{onlyNow=!onlyNow;$('nowBtn').classList.toggle('on',onlyNow);render()};
