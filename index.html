@@ -238,7 +238,7 @@ function parseSheet(ws){
       if(!roll)continue;
       const red=x=>{const c=ws[XLSX.utils.encode_cell({r:y,c:x})]?.s, h=String(c?.fgColor?.rgb||'').slice(-6);if(h.length<6||c.patternType==='none')return false;const [R,G,B]=[0,2,4].map(i=>parseInt(h.substr(i,2),16));return R>180&&G<170&&B<170&&R-G>60};
       out.push({hot:[col.no,col.model,col.roll].some(red),tauto:col.test>=0&&/CẮT\s*TEST/.test(clean(g[y][col.test]).normalize('NFC').toUpperCase()),tab:k,date,no:String(no),model:clean(g[y][col.model]),part:col.part<0?'':clean(g[y][col.part]),roll,
-        len:shown(y,col.len),start:hm(g[y][col.start]),end:hm(g[y][col.end]),remark:col.remark<0?'':clean(g[y][col.remark])});
+        len:shown(y,col.len),start:hm(g[y][col.start]),end:hm(g[y][col.end]),raw:`đầu "${clean(g[y][col.start])||'trống'}", cuối "${clean(g[y][col.end])||'trống'}"`,remark:col.remark<0?'':clean(g[y][col.remark])});
     }
   });
   return {date,out};
@@ -277,6 +277,8 @@ $('load').onclick=async()=>{
     replaceRows(out);
     tab=out[0].tab;render();$('day').value=date;$('q').value='';$('shift').value='';render();
     $('msg').textContent=`Đã nạp sheet ${n} (${date}): `+Object.entries(TABS).map(([k,v])=>`${v} ${out.filter(r=>r.tab===k).length} dòng`).join(', ')+'.';
+    const miss=out.filter(r=>!r.start||!r.end);
+    $('msg').textContent+=miss.length?` ${miss.length} dòng thiếu giờ, ví dụ ${TABS[miss[0].tab]} No ${miss[0].no}: ${miss[0].raw}.`:' Đủ giờ đầu và cuối.';
   }catch(err){$('msg').textContent='Lỗi: '+err.message}
 };
 $('saveBtn').onclick=()=>{
