@@ -100,7 +100,10 @@ function renderStat(){
   const count=k=>l.filter(r=>dkParts(r.dk)[0]===k).length;
   $('stat').innerHTML=`<p>Roll đổi ĐK: <b>${l.length}</b> (Tăng ${count('Tăng')}, Giảm ${count('Giảm')})</p>`+(l.length?`<table><tr>${['Ngày','Công đoạn','No','Giờ','Model','Roll','ĐK','Remark'].map(h=>`<th>${h}</th>`).join('')}</tr>${l.map(r=>`<tr>${[r.date,TABS[r.tab],r.no,r.start,r.model,r.roll,r.dk,note(r)].map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</table>`:'');
 }
-const text=r=>`${TABS[r.tab]} ${r.date} – No ${r.no}\nModel: ${r.model}\nPart: ${r.part||''}\nRoll: ${r.roll}\nDài: ${r.len} m\nGiờ: ${r.start}–${r.end}\nĐK: ${dkOf(r)||'chưa có'}\nTrạng thái: ${ST[status(r)]}${r.tab!=='sco'&&testOf(r)?'\nCắt test: '+(testOf(r)==='cut'?'Đã cắt':'Cần cắt'):''}${note(r)?'\nGhi chú: '+note(r):''}`;
+const text=r=>[`Ngày giờ: ${new Date().toLocaleString('vi-VN',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}`,
+  `Model: ${r.model}`,`Part No: ${r.part||''}`,`Roll No: ${r.roll}`,`Dài: ${r.len} m`,
+  `Dự kiến chạy: ${TABS[r.tab]} ${r.date.split('-').reverse().join('/')} ${r.start}–${r.end}`,
+  `ĐK: ${dkOf(r)||'chưa có'}`,`Trạng thái: ${ST[status(r)]}`,`Remark: ${note(r)}`].join('\n');
 async function send(t){
   if(navigator.share){try{await navigator.share({text:t});return}catch(e){if(e.name==='AbortError')return}}
   try{await navigator.clipboard.writeText(t);$('msg').textContent='Đã chép. Mở Zalo rồi dán vào nhóm.'}
