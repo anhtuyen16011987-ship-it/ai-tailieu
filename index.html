@@ -201,7 +201,7 @@ function parseSheet(ws){
   const clean=v=>String(v??'').replace(/\s+/g,' ').trim();
   const up=v=>clean(v).toUpperCase();
   const shown=(r,c)=>{const x=ws[XLSX.utils.encode_cell({r,c})];return x?clean(x.w??x.v):''};
-  const hm=v=>{if(typeof v!=='number')return '';const m=Math.floor((v%1)*1440+1e-6);return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+  const hm=v=>{if(typeof v!=='number'){const t=clean(v).match(/^([01]?\d|2[0-3])\s*[:hH]\s*([0-5]\d)/);return t?t[1].padStart(2,'0')+':'+t[2]:''}const m=Math.floor((v%1)*1440+1e-6);return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
   // Ngày: ô bên phải chữ "Date:" (hoặc "Ngày:"), nhận cả ngày dạng số và dạng chữ 24/12/2026
   const toDate=v=>{
     if(typeof v==='number')return v>40000&&v<60000?new Date(Math.round((v-25569)*864e5)).toISOString().slice(0,10):'';
