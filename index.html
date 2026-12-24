@@ -194,18 +194,24 @@ function loadLib(){
     document.head.appendChild(t);
   });
 }
+// Ngày lấy theo tên sheet, ví dụ 24.12 (ô Date trong sheet chỉ dùng khi tên không có ngày)
+function nameDate(n){const m=n.trim().match(/^(\d{1,2})\.(\d{1,2})/);if(!m)return '';const now=new Date();let y=now.getFullYear();if(new Date(y,m[2]-1,m[1])-now>60*864e5)y--;return `${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`}
 function parseSheet(ws){
   const g=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:'',range:'A1:FZ150'});
   const clean=v=>String(v??'').replace(/\s+/g,' ').trim();
   const up=v=>clean(v).toUpperCase();
   const shown=(r,c)=>{const x=ws[XLSX.utils.encode_cell({r,c})];return x?clean(x.w??x.v):''};
   const hm=v=>{if(typeof v!=='number')return '';const m=Math.floor((v%1)*1440+1e-6);return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
-  // Ngày: ô bên phải chữ "Date:"
+  // Ngày: ô bên phải chữ "Date:" (hoặc "Ngày:"), nhận cả ngày dạng số và dạng chữ 24/12/2026
+  const toDate=v=>{
+    if(typeof v==='number')return v>40000&&v<60000?new Date(Math.round((v-25569)*864e5)).toISOString().slice(0,10):'';
+    const m=clean(v).match(/(\d{1,2})\s*[\/.-]\s*(\d{1,2})\s*[\/.-]\s*(\d{4})/);
+    return m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:'';
+  };
   let date='';
   for(const row of g.slice(0,5)){
-    const i=row.findIndex(v=>up(v)==='DATE:');
-    const n=i<0?undefined:row.slice(i+1).find(v=>typeof v==='number');
-    if(n){date=new Date(Math.round((n-25569)*864e5)).toISOString().slice(0,10);break}
+    for(let i=0;i<row.length&&!date;i++)if(/^(DATE|NGÀY)\s*:/.test(up(row[i])))date=row.slice(i,i+12).map(toDate).find(Boolean)||'';
+    if(date)break;
   }
   const titles=[];
   (g[0]||[]).forEach((v,c)=>{
@@ -264,7 +270,8 @@ $('load').onclick=async()=>{
   $('msg').textContent='Đang đọc sheet…';
   await new Promise(r=>setTimeout(r,50));
   try{
-    const n=$('sheet').value, {date,out}=parseSheet(XLSX.read(xlData,{sheets:n,cellStyles:true}).Sheets[n]);
+    const n=$('sheet').value, res=parseSheet(XLSX.read(xlData,{sheets:n,cellStyles:true}).Sheets[n]);
+    const date=nameDate(n)||res.date, out=res.out.map(r=>({...r,date}));
     if(!date)throw new Error('Sheet không có ngày.');
     if(!out.length)throw new Error(`Sheet ${n} chưa có dòng kế hoạch nào.`);
     replaceRows(out);
